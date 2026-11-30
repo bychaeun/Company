@@ -49,10 +49,11 @@
   function paperCategory(paper){return CATEGORY_KO[String(hyosanEntry(paper)?.[2]||'').toUpperCase()]||'';}
   // 다음 스펙넘버: 그 분류 범위(예: 우드 HS20~HS49)에서 HS·CE 순서대로 비어 있는 첫 번호.
   // 중간에 지운 번호가 있으면 그 번호부터 다시 채우고, 없으면 마지막 번호 다음(CE99 다음은 HS를 올려 CE01).
-  function nextSpecNumber(label,exceptId){
-    const range=guideRanges().find(r=>r.label===label);if(!range||!data)return '';const used=new Set();
-    for(const r of data.lists.numbers.items){if(r.id===exceptId)continue;const m=String(r.values[1]||'').trim().toUpperCase().match(/^([A-Z]+)(\d+)-CE(\d+)$/);if(m&&m[1]===range.prefix)used.add(+m[2]*100+ +m[3]);}
-    for(let hs=range.from;hs<=range.to;hs++)for(let ce=1;ce<=99;ce++)if(!used.has(hs*100+ce))return `${range.prefix}${String(hs).padStart(2,'0')}-CE${String(ce).padStart(2,'0')}`;
+  // 수입 종이는 뒤가 SCE(예: HS20-SCE01)로 따로 번호를 매긴다. 앞(HS 범위)은 같은 규칙.
+  function nextSpecNumber(label,exceptId,imported=false){
+    const range=guideRanges().find(r=>r.label===label);if(!range||!data)return '';const used=new Set(),tail=imported?'SCE':'CE';
+    for(const r of data.lists.numbers.items){if(r.id===exceptId)continue;const m=String(r.values[1]||'').trim().toUpperCase().match(/^([A-Z]+)(\d+)-(S?CE)(\d+)$/);if(m&&m[1]===range.prefix&&m[3]===tail)used.add(+m[2]*100+ +m[4]);}
+    for(let hs=range.from;hs<=range.to;hs++)for(let ce=1;ce<=99;ce++)if(!used.has(hs*100+ce))return `${range.prefix}${String(hs).padStart(2,'0')}-${tail}${String(ce).padStart(2,'0')}`;
     return '';
   }
   function duplicateOf(field,value,exceptId){const v=fold(value);return v&&data?data.lists.numbers.items.find(r=>r.id!==exceptId&&fold(r.values[field])===v)||null:null;}
@@ -69,7 +70,7 @@
     Object.entries(hy).forEach(([k,e])=>{if(nameTokens(e[1]).some(v=>fold(v)===q))add(k,'','이전 제품명');});
     return [...out.values()];
   }
-  window.ZIP_SPEC_LOOKUP={resolve:resolvePaper,productNames,company:p=>paperCompany(p),category:p=>paperCategory(p),nextSpec:(label)=>nextSpecNumber(label),ready:()=>!!data,statuses:()=>data?.statuses||[],
+  window.ZIP_SPEC_LOOKUP={resolve:resolvePaper,productNames,company:p=>paperCompany(p),category:p=>paperCategory(p),nextSpec:(label,imported)=>nextSpecNumber(label,undefined,!!imported),ready:()=>!!data,statuses:()=>data?.statuses||[],
     // 스펙 목록에 없는 종이를 다음 번호로 바로 등록
     async register(number,spec){const item={kind:'numbers',id:crypto.randomUUID(),version:'',values:[number,spec,'']};const result=await api.request('saveSpecRegistry',numberWrite(item));revision++;let saved=result.item;if(data.legacyNumberColumns)saved={...saved,legacyMirror:saved.values[2],values:[saved.values[0],saved.values[1],saved.values[3]]};data.lists.numbers.items.push(saved);render();return saved;}};
   function specCategory(spec){const m=String(spec||'').trim().match(/^([A-Za-z]+)(\d+)/);if(!m)return '';const n=Number(m[2]);return guideRanges().find(r=>r.prefix===m[1].toUpperCase()&&n>=r.from&&n<=r.to)?.label||'';}
@@ -248,16 +249,19 @@
       const show=()=>{const v=specCategory(spec.value);cat.querySelector('output').innerHTML=v?esc(v):'<span class="registry-blank">스펙넘버를 입력하면 자동으로 채워져요</span>';};spec.addEventListener('input',show);show();
       // 자동 부여: 분류 버튼을 누르면 그 분류의 다음 번호가 들어간다. 종이넘버가 효산 시트에 있으면 종류에 맞춰 바로 채운다.
       const assist=Object.assign(document.createElement('div'),{className:'spec-assist'});spec.closest('label').after(assist);
-      const paperInput=form.elements['field-0'];let autoFilled=false;
+      const paperInput=form.elements['field-0'];let autoFilled=false,imported=/-SCE\d+$/i.test(spec.value.trim());
+      const importBox=Object.assign(document.createElement('label'),{className:'spec-import-check'});importBox.innerHTML='<input type="checkbox" data-imported> 수입 <span>체크하면 스펙넘버 뒤가 SCE로 따로 부여돼요 (예: HS20-SCE01)</span>';importBox.querySelector('input').checked=imported;assist.before(importBox);
       const warn=()=>{const lines=[],ds=duplicateOf(1,spec.value,editing.id),dp=duplicateOf(0,paperInput.value,editing.id);
         if(ds)lines.push(`스펙넘버 <b>${esc(spec.value.trim())}</b>는 이미 <b>${esc(ds.values[0])}</b>에 쓰였어요.`);
         if(dp)lines.push(`종이넘버 <b>${esc(paperInput.value.trim())}</b>는 이미 <b>${esc(dp.values[1])}</b>로 등록돼 있어요.`);
         assist.querySelector('[data-warn]').innerHTML=lines.join('<br>');assist.querySelector('[data-warn]').hidden=!lines.length;};
       const drawAssist=()=>{const kind=paperCategory(paperInput.value);
-        assist.innerHTML=`<p class="spec-assist-title">자동 부여${kind?` · 종이넘버 종류: <b>${esc(kind)}</b>`:''}</p><div class="spec-assist-chips">${guideRanges().map(r=>{const next=nextSpecNumber(r.label,editing.id);return `<button type="button" data-next="${esc(next)}" ${next?'':'disabled'} class="${r.label===kind?'is-match':''}"><b>${esc(r.label)}</b><span>${esc(next||'번호 없음')}</span></button>`;}).join('')}</div><p class="spec-assist-warn" data-warn hidden></p>`;warn();};
+        assist.innerHTML=`<p class="spec-assist-title">자동 부여${kind?` · 종이넘버 종류: <b>${esc(kind)}</b>`:''}</p><div class="spec-assist-chips">${guideRanges().map(r=>{const next=nextSpecNumber(r.label,editing.id,imported);return `<button type="button" data-next="${esc(next)}" ${next?'':'disabled'} class="${r.label===kind?'is-match':''}"><b>${esc(r.label)}</b><span>${esc(next||'번호 없음')}</span></button>`;}).join('')}</div><p class="spec-assist-warn" data-warn hidden></p>`;warn();};
       assist.addEventListener('click',e=>{const b=e.target.closest('[data-next]');if(!b||!b.dataset.next)return;spec.value=b.dataset.next;autoFilled=true;spec.dispatchEvent(new Event('input',{bubbles:true}));});
       spec.addEventListener('input',e=>{if(e.isTrusted)autoFilled=false;warn();});
-      paperInput.addEventListener('input',()=>{drawAssist();const kind=paperCategory(paperInput.value),next=kind&&nextSpecNumber(kind,editing.id);
+      importBox.querySelector('input').addEventListener('change',e=>{imported=e.target.checked;drawAssist();const kind=paperCategory(paperInput.value)||specCategory(spec.value),next=kind&&nextSpecNumber(kind,editing.id,imported);
+        if(next){spec.value=next;autoFilled=true;spec.dispatchEvent(new Event('input',{bubbles:true}));}});
+      paperInput.addEventListener('input',()=>{drawAssist();const kind=paperCategory(paperInput.value),next=kind&&nextSpecNumber(kind,editing.id,imported);
         if(next&&(!spec.value.trim()||autoFilled)){spec.value=next;autoFilled=true;spec.dispatchEvent(new Event('input',{bubbles:true}));}});
       drawAssist();
       // 제품명 칸: 종이넘버를 넣으면 효산 시트의 제품명이 채워지고, 거꾸로 제품명을 넣으면 그 제품의 종이넘버를 찾아 채운다

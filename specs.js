@@ -131,7 +131,7 @@
   $('specs-pagination').onclick=event=>{const button=event.target.closest('[data-spec-page]');if(button&&!button.disabled){page=Number(button.dataset.specPage);render();$('specs-list').scrollIntoView({block:'start',behavior:'smooth'});}};
   $('specs-list').onclick=e=>{const b=e.target.closest('[data-spec-id]');if(b){const x=items.find(x=>x.id===b.dataset.specId);if(x)showDetail(x);}};
   const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
-  const looksSpec=v=>/^[A-Za-z]+\d+-CE\d+$/i.test(String(v||'').trim());
+  const looksSpec=v=>/^[A-Za-z]+\d+-S?CE\d+$/i.test(String(v||'').trim());
   // 종이 한 줄 = [종이넘버, 스펙넘버, 제품명] 세트 + 경면 1개 + 구분(요구·제안·실제 사용) + 부위(드레스룸 월·선반·가구, 여러 개)
   function addPaper(p={},text='') {
     const row=document.createElement('div');row.className='specs-paper site-paper';row.dataset.original=JSON.stringify(p);

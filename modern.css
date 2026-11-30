@@ -682,3 +682,10 @@ mark.hit { padding:0 1px; margin:0 -1px; border-radius:2px; background:linear-gr
 .sales-viewer-photos { display:grid; gap:10px; }
 .sales-viewer .sales-next { justify-self:start; }
 .sales-viewer .registry-detail-heading > div { display:flex; gap:6px; }
+
+/* 스펙 추가: 수입 체크 */
+.registry-editor .spec-import-check { grid-column:1 / -1; display:flex!important; flex-direction:row!important; }
+.spec-import-check { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:2px 0; padding:10px 14px; border:1px solid var(--line); border-radius:14px; background:#fff; color:#1d2d34; font-size:14px; font-weight:650; cursor:pointer; }
+.spec-import-check input { width:18px; height:18px; margin:0; accent-color:#263943; }
+.spec-import-check span { flex-basis:100%; padding-left:26px; color:#6a7780; font-size:12px; font-weight:500; }
+.spec-import-check:has(input:checked) { border-color:#263943; background:#f3f6f7; }
