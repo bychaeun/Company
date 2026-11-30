@@ -255,13 +255,18 @@
         if(ds)lines.push(`스펙넘버 <b>${esc(spec.value.trim())}</b>는 이미 <b>${esc(ds.values[0])}</b>에 쓰였어요.`);
         if(dp)lines.push(`종이넘버 <b>${esc(paperInput.value.trim())}</b>는 이미 <b>${esc(dp.values[1])}</b>로 등록돼 있어요.`);
         assist.querySelector('[data-warn]').innerHTML=lines.join('<br>');assist.querySelector('[data-warn]').hidden=!lines.length;};
-      const drawAssist=()=>{const kind=paperCategory(paperInput.value);
-        assist.innerHTML=`<p class="spec-assist-title">자동 부여${kind?` · 종이넘버 종류: <b>${esc(kind)}</b>`:''}</p><div class="spec-assist-chips">${guideRanges().map(r=>{const next=nextSpecNumber(r.label,editing.id,imported);return `<button type="button" data-next="${esc(next)}" ${next?'':'disabled'} class="${r.label===kind?'is-match':''}"><b>${esc(r.label)}</b><span>${esc(next||'번호 없음')}</span></button>`;}).join('')}</div><p class="spec-assist-warn" data-warn hidden></p>`;warn();};
+      // 지금 스펙넘버에 적용된 분류(없으면 종이넘버 종류)를 진하게 + ✓ 로 표시
+      const drawAssist=()=>{const kind=paperCategory(paperInput.value),chosen=specCategory(spec.value)||kind;
+        assist.innerHTML=`<p class="spec-assist-title">자동 부여${kind?` · 종이넘버 종류: <b>${esc(kind)}</b>`:''}</p><div class="spec-assist-chips">${guideRanges().map(r=>{const next=nextSpecNumber(r.label,editing.id,imported);return `<button type="button" data-next="${esc(next)}" ${next?'':'disabled'} class="${r.label===chosen?'is-match':''}" aria-pressed="${r.label===chosen}">${r.label===chosen?'<i aria-hidden="true">✓</i>':''}<b>${esc(r.label)}</b><span>${esc(next||'번호 없음')}</span></button>`;}).join('')}</div><p class="spec-assist-warn" data-warn hidden></p>`;warn();};
       assist.addEventListener('click',e=>{const b=e.target.closest('[data-next]');if(!b||!b.dataset.next)return;spec.value=b.dataset.next;autoFilled=true;spec.dispatchEvent(new Event('input',{bubbles:true}));});
-      spec.addEventListener('input',e=>{if(e.isTrusted)autoFilled=false;warn();});
-      importBox.querySelector('input').addEventListener('change',e=>{imported=e.target.checked;drawAssist();const kind=paperCategory(paperInput.value)||specCategory(spec.value),next=kind&&nextSpecNumber(kind,editing.id,imported);
+      spec.addEventListener('input',e=>{if(e.isTrusted)autoFilled=false;drawAssist();});
+      // 성지마리텍 종이는 전부 수입지라 종이 회사가 '성지'면 수입을 자동으로 체크한다(직접 바꾸면 그대로 둔다).
+      let autoImport=false;const importHint=Object.assign(document.createElement('em'),{className:'spec-import-auto',hidden:true,textContent:'성지마리텍 종이라 자동 체크됐어요'});importBox.append(importHint);
+      const syncImport=()=>{const box=importBox.querySelector('input'),sj=/성지/.test(paperCompany(paperInput.value));
+        if(sj&&!imported){imported=box.checked=true;autoImport=true;}else if(!sj&&autoImport){imported=box.checked=false;autoImport=false;}importHint.hidden=!(sj&&autoImport);};
+      importBox.querySelector('input').addEventListener('change',e=>{imported=e.target.checked;autoImport=false;importHint.hidden=true;drawAssist();const kind=paperCategory(paperInput.value)||specCategory(spec.value),next=kind&&nextSpecNumber(kind,editing.id,imported);
         if(next){spec.value=next;autoFilled=true;spec.dispatchEvent(new Event('input',{bubbles:true}));}});
-      paperInput.addEventListener('input',()=>{drawAssist();const kind=paperCategory(paperInput.value),next=kind&&nextSpecNumber(kind,editing.id,imported);
+      paperInput.addEventListener('input',()=>{syncImport();drawAssist();const kind=paperCategory(paperInput.value),next=kind&&nextSpecNumber(kind,editing.id,imported);
         if(next&&(!spec.value.trim()||autoFilled)){spec.value=next;autoFilled=true;spec.dispatchEvent(new Event('input',{bubbles:true}));}});
       drawAssist();
       // 제품명 칸: 종이넘버를 넣으면 효산 시트의 제품명이 채워지고, 거꾸로 제품명을 넣으면 그 제품의 종이넘버를 찾아 채운다

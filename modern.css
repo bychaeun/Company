@@ -689,3 +689,10 @@ mark.hit { padding:0 1px; margin:0 -1px; border-radius:2px; background:linear-gr
 .spec-import-check input { width:18px; height:18px; margin:0; accent-color:#263943; }
 .spec-import-check span { flex-basis:100%; padding-left:26px; color:#6a7780; font-size:12px; font-weight:500; }
 .spec-import-check:has(input:checked) { border-color:#263943; background:#f3f6f7; }
+
+/* 자동 부여 칩: 지금 고른 분류를 진하게 + ✓ */
+.registry-editor .spec-assist-chips button i { font-style:normal; font-weight:800; }
+.registry-editor .spec-assist-chips button.is-match { border-color:#0f87a3!important; background:#0f87a3!important; color:#fff!important; box-shadow:0 2px 8px #0f87a340!important; }
+.registry-editor .spec-assist-chips button.is-match span,.registry-editor .spec-assist-chips button.is-match b { color:#fff!important; }
+.spec-import-auto { flex-basis:100%; padding-left:26px; color:#0f6f86; font-size:12px; font-style:normal; font-weight:600; }
+.spec-import-auto[hidden] { display:none; }
