@@ -42,6 +42,7 @@
   // 효산 LPM 시트의 ProductName / PreviousNames를 종이넘버로 찾는다(서버와 같은 키 규칙).
   function hyosanEntry(paper){const key=String(paper||'').normalize('NFKC').replace(/\s+/g,'').toUpperCase();return (key&&data?.hyosanNames?.[key])||null;}
   const nameTokens=v=>String(v||'').split(/[\r\n,\/;]+/).map(x=>x.trim()).filter(Boolean);   // 효산 시트는 이름 여러 개를 줄바꿈으로 적는다
+  function paperCompany(paper){return hyosanEntry(paper)?.[3]||'';}
   function productNames(paper){const e=hyosanEntry(paper);return e?[nameTokens(e[0]).join(', '),nameTokens(e[1]).join(', ')]:['',''];}
   // 효산 시트 Category → 스펙번호 규칙 표의 분류 이름
   const CATEGORY_KO={SOLID:'단색',WOOD:'우드',STONE:'스톤',FABRIC:'패브릭',FANTASY:'추상'};
@@ -68,7 +69,7 @@
     Object.entries(hy).forEach(([k,e])=>{if(nameTokens(e[1]).some(v=>fold(v)===q))add(k,'','이전 제품명');});
     return [...out.values()];
   }
-  window.ZIP_SPEC_LOOKUP={resolve:resolvePaper,productNames,category:p=>paperCategory(p),nextSpec:(label)=>nextSpecNumber(label),ready:()=>!!data,statuses:()=>data?.statuses||[],
+  window.ZIP_SPEC_LOOKUP={resolve:resolvePaper,productNames,company:p=>paperCompany(p),category:p=>paperCategory(p),nextSpec:(label)=>nextSpecNumber(label),ready:()=>!!data,statuses:()=>data?.statuses||[],
     // 스펙 목록에 없는 종이를 다음 번호로 바로 등록
     async register(number,spec){const item={kind:'numbers',id:crypto.randomUUID(),version:'',values:[number,spec,'']};const result=await api.request('saveSpecRegistry',numberWrite(item));revision++;let saved=result.item;if(data.legacyNumberColumns)saved={...saved,legacyMirror:saved.values[2],values:[saved.values[0],saved.values[1],saved.values[3]]};data.lists.numbers.items.push(saved);render();return saved;}};
   function specCategory(spec){const m=String(spec||'').trim().match(/^([A-Za-z]+)(\d+)/);if(!m)return '';const n=Number(m[2]);return guideRanges().find(r=>r.prefix===m[1].toUpperCase()&&n>=r.from&&n<=r.to)?.label||'';}
@@ -158,11 +159,11 @@
     const table=$('registry-table'),pager=$('registry-pagination'),sites=$('registry-site-list');$('registry-add').disabled=!data||loading||saving;
     sites.hidden=active!=='sites';table.parentElement.hidden=active==='sites';
     if(!data||!data.lists[active]){guideBox.hidden=true;sites.replaceChildren();table.querySelector('thead').replaceChildren();table.querySelector('tbody').replaceChildren();pager.hidden=true;return;}
-    renderGuide();const listHeaders=data.lists[active].headers,headers=active==='numbers'?[listHeaders[0],listHeaders[1],'분류','제품명','이전 제품명',...listHeaders.slice(2)]:listHeaders,query=fold($('registry-search').value);
+    renderGuide();const listHeaders=data.lists[active].headers,headers=active==='numbers'?[listHeaders[0],listHeaders[1],'분류','종이 회사','제품명','이전 제품명',...listHeaders.slice(2)]:listHeaders,query=fold($('registry-search').value);
     // 스펙목록은 스펙넘버로 '스펙번호 규칙' 표에서 분류(우드 등)를 찾아 스펙넘버 옆 칸에 자동으로 보여 준다.
     // 모바일 스펙 목록은 세로 공간이 좁아 분류·비고 칸을 숨긴다(팝업에서는 모두 보인다).
-    const mobileHidden=h=>active==='numbers'&&(h==='분류'||h==='비고');
-    const cols=r=>active==='numbers'?[r.values[0],r.values[1],specCategory(r.values[1]),...productNames(r.values[0]),...r.values.slice(2)]:r.values;
+    const mobileHidden=h=>active==='numbers'&&(h==='분류'||h==='종이 회사'||h==='비고');
+    const cols=r=>active==='numbers'?[r.values[0],r.values[1],specCategory(r.values[1]),paperCompany(r.values[0]),...productNames(r.values[0]),...r.values.slice(2)]:r.values;
     // 행마다 검색용 글자를 매번 다시 만들지 않고, 데이터가 바뀔 때까지 기억해 둔다.
     if(searchCache.data!==data||searchCache.kind!==active)searchCache={data,kind:active,text:new Map()};const textOf=r=>{let t=searchCache.text.get(r.id);if(t===undefined)searchCache.text.set(r.id,t=fold(cols(r).join(' ')));return t;};
     const rawQuery=$('registry-search').value.trim(),mk=v=>rawQuery&&window.ZIP_MARK?window.ZIP_MARK(v,rawQuery):esc(v);let filtered=rows().filter(r=>(!query||textOf(r).includes(query))&&(active!=='numbers'||!categoryFilter||specCategory(r.values[1])===categoryFilter));
@@ -200,7 +201,7 @@
   $('registry-site-list').onclick=event=>{const button=event.target.closest('[data-site-id]');if(button)showSite(rows().find(row=>row.id===button.dataset.siteId));};
   function showPaperImages(item){
     if(!admin()||!item)return;const urls=(item.imageUrls||[]).filter(url=>/^https:\/\/[^\s<>"']+$/i.test(url));
-    detail.innerHTML=`<header class="registry-detail-heading"><h2 id="registry-detail-title">${esc(item.values[0])} · ${esc(item.values[1])}</h2><div><button type="button" class="registry-detail-edit" aria-label="스펙 수정">${pencil}</button><button type="button" data-detail-close aria-label="닫기">×</button></div></header><div class="registry-photo-heading"><h3>종이 이미지</h3></div><div class="registry-photo-gallery"></div><dl class="registry-detail-fields">${specCategory(item.values[1])?`<dt>분류</dt><dd>${esc(specCategory(item.values[1]))}</dd>`:''}${productNames(item.values[0]).map((v,i)=>v?`<dt>${i?'이전 제품명':'제품명'}</dt><dd>${esc(v)}</dd>`:'').join('')}${data.lists.numbers.headers.map((label,i)=>`<dt>${esc(label)}</dt><dd>${esc(item.values[i])||'<span class="registry-blank">미입력</span>'}${i===0&&item.values[0]?` <button type="button" class="registry-copy" data-copy="${esc(item.values[0])}" aria-label="종이넘버 복사">${clipboardIcon}</button>`:''}</dd>`).join('')}</dl>`;
+    detail.innerHTML=`<header class="registry-detail-heading"><h2 id="registry-detail-title">${esc(item.values[0])} · ${esc(item.values[1])}</h2><div><button type="button" class="registry-detail-edit" aria-label="스펙 수정">${pencil}</button><button type="button" data-detail-close aria-label="닫기">×</button></div></header><div class="registry-photo-heading"><h3>종이 이미지</h3></div><div class="registry-photo-gallery"></div><dl class="registry-detail-fields">${specCategory(item.values[1])?`<dt>분류</dt><dd>${esc(specCategory(item.values[1]))}</dd>`:''}${paperCompany(item.values[0])?`<dt>종이 회사</dt><dd>${esc(paperCompany(item.values[0]))}</dd>`:''}${productNames(item.values[0]).map((v,i)=>v?`<dt>${i?'이전 제품명':'제품명'}</dt><dd>${esc(v)}</dd>`:'').join('')}${data.lists.numbers.headers.map((label,i)=>`<dt>${esc(label)}</dt><dd>${esc(item.values[i])||'<span class="registry-blank">미입력</span>'}${i===0&&item.values[0]?` <button type="button" class="registry-copy" data-copy="${esc(item.values[0])}" aria-label="종이넘버 복사">${clipboardIcon}</button>`:''}</dd>`).join('')}</dl>`;
     renderPhotos(detail.querySelector('.registry-photo-gallery'),urls,'종이 이미지');photoActions(detail,urls,item.values[0]);detail.querySelector('[data-detail-close]').onclick=()=>detail.close();const openEditor=()=>{detail.close();edit(item);editor.querySelector('[data-photo-source]')?.focus();};detail.querySelector('.registry-detail-edit').onclick=openEditor;detail.querySelector('[data-copy]')?.addEventListener('click',event=>copyPaperNumber(event.currentTarget));detail.showModal();
   }
   function edit(item){
@@ -283,7 +284,7 @@
         picks.hidden=false;
         if(!list.length){picks.innerHTML='<p class="registry-blank">효산 시트에서 이 제품명을 찾지 못했어요.</p>';return;}
         picks.innerHTML=`<p class="registry-product-picks-title">이 제품명의 종이넘버가 ${list.length}개예요. 하나를 골라 주세요.</p>`+list.map(({key,how})=>{const kind=paperCategory(key),dup=duplicateOf(0,key,editing.id),[now]=productNames(key);
-          return `<button type="button" data-paper="${esc(key)}"><b>${esc(key)}</b><span>${how==='현재'?'현재 제품명':`이전 제품명 → 지금 ${esc(now||'—')}`}</span>${kind?`<span>· ${esc(kind)}</span>`:''}${dup?`<em>등록됨 ${esc(dup.values[1])}</em>`:''}</button>`;}).join('');
+          return `<button type="button" data-paper="${esc(key)}"><b>${esc(key)}</b><span>${how==='현재'?'현재 제품명':`이전 제품명 → 지금 ${esc(now||'—')}`}</span>${kind?`<span>· ${esc(kind)}</span>`:''}${paperCompany(key)?`<span>· ${esc(paperCompany(key))}</span>`:''}${dup?`<em>등록됨 ${esc(dup.values[1])}</em>`:''}</button>`;}).join('');
       },180);});
       picks.addEventListener('click',e=>{const b=e.target.closest('[data-paper]');if(b)choosePaper(b.dataset.paper);});
       paper.addEventListener('input',e=>{if(e.isTrusted){productTyped=false;picks.hidden=true;picks.replaceChildren();}showNames();});showNames();   // 종이넘버를 직접 쓰면 제품명 선택지는 닫는다
