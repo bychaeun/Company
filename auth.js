@@ -53,6 +53,7 @@
     if(!approved){$('detail-dialog').close();$('admin-dialog').close();api.clearImages();window.dispatchEvent(new Event('show-notes'));}
     if(accessChanged)window.dispatchEvent(new CustomEvent('access-change',{detail:user}));
   }
+  const manualLogout=()=>{try{return localStorage.getItem('chae-manual-logout')==='1';}catch{return false;}};
   async function renderLogin() {
     if(currentUser || api.hasSession || loginBusy)return;
     if(rendering)return rendering;
@@ -61,17 +62,19 @@
   async function prepareLogin() {
     const {nonce}=await api.request('challenge',{},true);
     if(currentUser || api.hasSession || loginBusy)return;
-    google.accounts.id.initialize({client_id:configured.clientId,nonce,auto_select:false,callback:async result=>{
+    google.accounts.id.initialize({client_id:configured.clientId,nonce,auto_select:!manualLogout(),cancel_on_tap_outside:false,callback:async result=>{
       if(loginBusy)return;
       loginBusy=true;
       const version=++authVersion;
       $('auth-message').textContent='로그인과 승인 상태를 확인하고 있어요.';
-      try {const data=await api.request('login',{idToken:result.credential,nonce},true);if(version!==authVersion)return;window.ZIP_AUTH_PENDING=false;api.setToken(data.sessionToken);api.rememberUser?.(data.user);update(data.user);lastCheck=Date.now();}
+      try {const data=await api.request('login',{idToken:result.credential,nonce},true);if(version!==authVersion)return;window.ZIP_AUTH_PENDING=false;try{localStorage.removeItem('chae-manual-logout');}catch{}api.setToken(data.sessionToken);api.rememberUser?.(data.user);update(data.user);lastCheck=Date.now();}
       catch(error){if(version===authVersion)update(null,error.message);}
       finally{loginBusy=false;if(!currentUser)renderLogin().catch(()=>{});}
     }});
     $('google-login').replaceChildren();
     google.accounts.id.renderButton($('google-login'),{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'pill',locale:'ko'});
+    // 로그인이 풀렸으면(직접 로그아웃한 경우 제외) 구글 계정으로 자동 다시 로그인을 시도한다.
+    if(!manualLogout())try{google.accounts.id.prompt();}catch{}
     loginReady=true;
   }
   async function check() {
@@ -119,13 +122,15 @@
     window.ZIP_AUTH_PENDING=false;window.ZIP_BOOTSTRAP=null;
     clearTimeout(retryTimer);
     const revoke=api.request('logout').catch(()=>{});
-    api.setToken('');window.google?.accounts?.id?.disableAutoSelect();update(null);renderLogin().catch(()=>{});
+    try{localStorage.setItem('chae-manual-logout','1');}catch{}api.setToken('');window.google?.accounts?.id?.disableAutoSelect();update(null);renderLogin().catch(()=>{});
     await revoke;
   };
   $('admin-button').onclick=()=>{$('admin-dialog').showModal();loadUsers();};
   $('admin-close').onclick=()=>$('admin-dialog').close();
   $('admin-sync').onclick=()=>{window.dispatchEvent(new Event('notes-refresh'));$('admin-message').textContent='메모에서 최신 시트 자료를 다시 확인하고 있어요.';};
   window.addEventListener('access-expired',()=>{authVersion++;window.ZIP_AUTH_PENDING=false;api.rememberUser?.(null);update(null,'승인 상태 또는 로그인 만료를 확인해 주세요.');renderLogin().catch(()=>{});});
+  // 권한 응답(FORBIDDEN)은 바로 로그아웃하지 않고 서버에 승인 상태를 다시 물어 확인한다.
+  window.addEventListener('access-recheck',()=>{lastCheck=0;check();});
   window.addEventListener('session-restored',()=>{authVersion++;lastCheck=0;update(null);if(checking)checking.finally(()=>check());else check();});
   const checkOnResume=()=>{if(!document.hidden && Date.now()-lastCheck>=300000)check();};
   window.addEventListener('pageshow',checkOnResume);

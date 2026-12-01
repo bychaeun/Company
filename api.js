@@ -57,6 +57,13 @@
   let token = localStorage.getItem(sessionKey) || sessionStorage.getItem(sessionKey) || '';
   if (token) localStorage.setItem(sessionKey, token);
   sessionStorage.removeItem(sessionKey);
+  // 로그인 보관 사본(IndexedDB): 같은 주소(github.io)의 다른 페이지가 localStorage를 비우거나 브라우저가 지워도
+  // 사본이 남아 있으면 자동으로 되살린다. 로그아웃하면 사본도 지운다.
+  const vault={open(){return new Promise((ok,no)=>{try{const q=indexedDB.open('chae-vault',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);}catch(e){no(e);}});},
+    async put(v){try{const db=await vault.open();await new Promise(ok=>{const t=db.transaction('kv','readwrite');v?t.objectStore('kv').put(v,sessionKey):t.objectStore('kv').delete(sessionKey);t.oncomplete=t.onerror=t.onabort=()=>ok();});db.close();}catch{}},
+    async get(){try{const db=await vault.open();const v=await new Promise(ok=>{const q=db.transaction('kv').objectStore('kv').get(sessionKey);q.onsuccess=()=>ok(q.result||'');q.onerror=()=>ok('');});db.close();return typeof v==='string'?v:'';}catch{return '';}}};
+  if(token)vault.put(token);
+  else vault.get().then(saved=>{if(saved&&!token&&/^[-\w]{20,200}$/.test(saved)){token=saved;try{localStorage.setItem(sessionKey,saved);}catch{}sessionVersion++;window.dispatchEvent(new Event('session-restored'));}});
   const imageCache = new Map();
   let generation = 0;
   let sessionVersion = 0;
@@ -102,7 +109,7 @@
     if (!data.ok) {
       if (!anonymous && version === sessionVersion) {
         if (data.code === 'AUTH_REQUIRED') { setToken(''); window.dispatchEvent(new Event('access-expired')); }
-        if (data.code === 'FORBIDDEN') {clearReads(true);rememberUser(null);window.dispatchEvent(new Event('access-expired'));}
+        if (data.code === 'FORBIDDEN') {clearReads(true);window.dispatchEvent(new Event('access-recheck'));}
       }
       const error = new Error(data.error || '요청에 실패했어요.');
       error.code = data.code;
@@ -117,9 +124,11 @@
   function storeImage(key,blob,version){if(!window.caches||version!==generation||!token)return;caches.open(imageStore).then(cache=>version===generation&&cache.put(storeKey(key),new Response(blob,{headers:{'content-type':blob.type}}))).catch(()=>{});}
   function toBlob(data){if(!data||!imageTypes.test(data.mime)||typeof data.base64!=='string')return null;const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));return new Blob([bytes],{type:data.mime});}
   function clearImages() { generation++; thumbQueue.clear(); imageCache.forEach(p => p.then(url => { if(url)URL.revokeObjectURL(url); }).catch(()=>{})); imageCache.clear(); try{window.caches?.delete(imageStore).catch(()=>{});}catch{} }
-  function setToken(value) { sessionVersion++;clearReads(true);token=value;rememberUser(null);if(value)localStorage.setItem(sessionKey,value); else localStorage.removeItem(sessionKey); sessionStorage.removeItem(sessionKey); clearImages(); }
+  function setToken(value) { sessionVersion++;clearReads(true);token=value;rememberUser(null);if(value)localStorage.setItem(sessionKey,value); else localStorage.removeItem(sessionKey); sessionStorage.removeItem(sessionKey); vault.put(value); clearImages(); }
   window.addEventListener('storage', event => {
     if (event.key !== sessionKey && event.key !== null) return;
+    // 같은 주소의 다른 페이지가 저장소를 통째로 비운 경우(key=null)에는 로그아웃이 아니라 되살린다.
+    if (event.key === null && token && !localStorage.getItem(sessionKey)) { try{localStorage.setItem(sessionKey,token);}catch{} return; }
     token = localStorage.getItem(sessionKey) || ''; sessionVersion++;clearReads(true);clearImages();
     window.dispatchEvent(new Event(token ? 'session-restored' : 'access-expired'));
   });
