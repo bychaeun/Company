@@ -29,7 +29,9 @@ function doPost(e) {
     if (action === 'login') return zipJson_(zipLogin_(body.idToken,body.nonce));
     var user = zipSession_(body.sessionToken);
     if (action === 'logout') {
-      PropertiesService.getScriptProperties().deleteProperty('session:' + zipHash_(body.sessionToken));
+      var outProps = PropertiesService.getScriptProperties();
+      outProps.deleteProperty('session:' + zipHash_(body.sessionToken));
+      if (/_\d{1,40}_/.test(body.sessionToken)) outProps.setProperty('revoked:' + zipHash_(body.sessionToken), String(Date.now()));   // 서명 토큰은 취소 목록에 올려 다시 살아나지 않게
       return zipJson_({ok:true});
     }
     if (action === 'me') return zipJson_({ok:true,user:user,records:body.includeNotes && user.status==='approved'?zipNotes_():undefined,syncMode:'scheduled'});
@@ -197,12 +199,18 @@ function zipUsers_() {
   return rows;
 }
 function zipAdmins_() { return (PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '').toLowerCase().split(',').map(function(v){return v.trim();}).filter(Boolean); }
-function zipAdmin_(sub) {
+function zipAdmin_(sub,email) {
   var props = PropertiesService.getScriptProperties();
-  return zipAdmins_().some(function(email){return props.getProperty('admin:' + zipHash_(email)) === sub;});
+  return zipAdmins_().some(function(admin){
+    var bound = props.getProperty('admin:' + zipHash_(admin));
+    if (bound) return bound === sub;
+    // 연결 기록이 사라졌으면(동시 저장으로 스크립트 속성이 덮인 경우) 로그인 때 확인된 시트의 이메일로 판단하고 다시 기록한다.
+    if (email && String(email).toLowerCase() === admin) { try { props.setProperty('admin:' + zipHash_(admin), sub); } catch (ignore) {} return true; }
+    return false;
+  });
 }
 function zipPublicUser_(row) {
-  var admin = zipAdmin_(row[0]);
+  var admin = zipAdmin_(row[0],row[1]);
   return {sub:row[0],email:row[1],name:row[2],role:admin?'admin':'member',status:admin||row[3]==='승인'?'approved':row[3]==='거절'||row[3]==='차단'?'rejected':'pending'};
 }
 // Resolved accounts are cached briefly so every request does not reopen the 접근관리 sheet.
@@ -215,10 +223,28 @@ function zipUserCacheKey_(cache,hash) {
 function zipInvalidateUsers_() {
   try{CacheService.getScriptCache().put('users-generation',Utilities.getUuid(),21600);}catch(ignore){}
 }
+// 로그인 토큰 = 무작위ID_구글ID_서명. 스크립트 속성의 세션 기록이 동시 저장으로 사라져도
+// 서명(비밀키 HMAC)이 맞고 로그아웃으로 취소된 토큰이 아니면 다시 기록해 로그인을 유지한다.
+function zipSessionSecret_(props,create){
+  var secret=props.getProperty('SESSION_SECRET');
+  if(!secret&&create){secret=Utilities.getUuid()+Utilities.getUuid();props.setProperty('SESSION_SECRET',secret);}
+  return secret||'';
+}
+function zipSign_(text,secret){return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(text,secret)).replace(/=+$/,'');}
+function zipSignedSub_(token,props){
+  var m=/^([-a-zA-Z0-9]{72})_(\d{1,40})_([-\w]{20,60})$/.exec(token);if(!m)return '';
+  var secret=zipSessionSecret_(props,false);if(!secret)return '';
+  if(props.getProperty('revoked:'+zipHash_(token)))return '';
+  return zipSign_(m[1]+':'+m[2],secret)===m[3]?m[2]:'';
+}
 function zipSession_(token) {
   if (typeof token !== 'string' || token.length > 200) throw zipAuthError_();
   var hash = zipHash_(token), key = 'session:' + hash, props = PropertiesService.getScriptProperties();
   var session = JSON.parse(props.getProperty(key) || 'null');
+  if (!session && typeof Utilities !== 'undefined') {
+    var signed = zipSignedSub_(token, props);
+    if (signed) { session = {sub:signed,expires:null}; try { props.setProperty(key, JSON.stringify(session)); } catch (ignore) {} }
+  }
   if (!session || !session.sub || (session.expires != null && session.expires <= Date.now())) { props.deleteProperty(key); throw zipAuthError_(); }
   var cache = null, cacheKey = '';
   if (session.expires == null) {
@@ -269,6 +295,7 @@ function zipLogin_(idToken,nonce) {
     var all = props.getProperties();
     Object.keys(all).filter(function(k){return k.indexOf('session:')===0;}).forEach(function(k){try{var old=JSON.parse(all[k]);if(!old || (old.expires != null && old.expires <= Date.now()))props.deleteProperty(k);}catch(e){props.deleteProperty(k);}});
     var token = Utilities.getUuid()+Utilities.getUuid();
+    if (/^\d{1,40}$/.test(String(identity.sub))) token += '_' + identity.sub + '_' + zipSign_(token + ':' + identity.sub, zipSessionSecret_(props,true));
     props.setProperty('session:'+zipHash_(token),JSON.stringify({sub:identity.sub,expires:null}));
     zipInvalidateUsers_();
     return {ok:true,sessionToken:token,user:zipPublicUser_(row)};

@@ -99,7 +99,7 @@
     }).finally(()=>reads.delete(key));reads.set(key,promise);return promise;
   }
   async function send(action, payload = {}, anonymous = false) {
-    const version = sessionVersion;
+    const version = sessionVersion, sent = token;
     const response = await fetch(endpoint, { method:'POST', redirect:'follow', cache:'no-store', credentials:'omit',
       headers:{'content-type':'text/plain;charset=utf-8'}, signal:AbortSignal.timeout(['createNote','updateNote','uploadNoteImage','sampleBookReport'].includes(action)?90000:40000),
       body:JSON.stringify({ ...payload, action, sessionToken:anonymous ? undefined : token }) });
@@ -108,7 +108,12 @@
     if (!anonymous && version !== sessionVersion) throw Object.assign(new Error('이전 로그인 요청입니다.'), {code:'STALE_SESSION'});
     if (!data.ok) {
       if (!anonymous && version === sessionVersion) {
-        if (data.code === 'AUTH_REQUIRED') { setToken(''); window.dispatchEvent(new Event('access-expired')); }
+        if (data.code === 'AUTH_REQUIRED') {
+          // 다른 창(오래 켜 둔 탭 등)이 이미 새로 로그인해 둔 토큰이 있으면 지우지 않고 그 토큰으로 이어 간다.
+          let saved=''; try{saved=localStorage.getItem(sessionKey)||'';}catch{}
+          if (saved && saved !== sent) { token=saved; sessionVersion++; clearReads(true); window.dispatchEvent(new Event('session-restored')); }
+          else { setToken(''); window.dispatchEvent(new Event('access-expired')); }
+        }
         if (data.code === 'FORBIDDEN') {clearReads(true);window.dispatchEvent(new Event('access-recheck'));}
       }
       const error = new Error(data.error || '요청에 실패했어요.');
