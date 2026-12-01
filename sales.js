@@ -176,6 +176,7 @@
     box.querySelectorAll('img[data-src]').forEach((img) => { const blob = img.dataset.src.startsWith('blob:'); if (blob) { img.src = img.dataset.src; img.removeAttribute('data-src'); } else setImage(img, img.dataset.src); });
   }
   async function resizePhoto(file) {
+    if (window.ZIP_PHOTO) return window.ZIP_PHOTO.prepare(file, { fallbackName: '영업 사진' });
     if (!/^image\//.test(file.type) || file.size > 25 * 1024 * 1024) throw Error('사진 파일은 장당 25MB까지 올릴 수 있어요.');
     const url = URL.createObjectURL(file);
     try {

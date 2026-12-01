@@ -348,6 +348,7 @@
   }
 
   async function imagePayload(file) {
+    if (window.ZIP_PHOTO) return (await window.ZIP_PHOTO.prepare(file, { fallbackName: '메모 사진', maxMB: 20 })).payload;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 20 * 1024 * 1024) throw new Error("PNG·JPG·WebP 사진은 장당 20MB까지 첨부할 수 있어요.");
     const url = URL.createObjectURL(file);
     try {

@@ -19,6 +19,7 @@
  const hydrate=root=>root.querySelectorAll('img[data-src]').forEach(img=>{const url=img.dataset.src;img.removeAttribute('data-src');setImage(img,url);});
  function imagesHTML(item){const urls=imagesOf(item);if(!urls.length)return '';const shown=urls.slice(0,4);return `<div class="board-node-images" data-count="${shown.length}">${shown.map((u,i)=>`<figure><img data-src="${esc(u)}" alt="${esc(item.title)} 이미지 ${i+1}" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer">${i===3&&urls.length>4?`<span>+${urls.length-4}</span>`:''}</figure>`).join('')}</div>`;}
  async function resizePhoto(file){
+  if(window.ZIP_PHOTO)return window.ZIP_PHOTO.prepare(file,{fallbackName:'보드 사진'});
   if(!/^image\//.test(file.type)||file.size>25*1024*1024)throw Error('사진 파일은 장당 25MB까지 올릴 수 있어요.');
   const url=URL.createObjectURL(file);
   try{const img=new Image();img.src=url;await img.decode();const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*k));canvas.height=Math.max(1,Math.round(img.naturalHeight*k));const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);

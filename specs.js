@@ -210,6 +210,7 @@
     }catch(e){if(version===searchVersion&&access===generation)$('specs-location').textContent=e.message;}finally{button.disabled=false;}
   };
   async function photo(file) {
+    if(window.ZIP_PHOTO)return (await window.ZIP_PHOTO.prepare(file,{fallbackName:'현장 사진',maxMB:20})).payload;
     if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024)throw Error('PNG·JPG·WebP 사진만 장당 20MB까지 가능해요.');
     const url=URL.createObjectURL(file);
     try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,1600/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);return {name:file.name.replace(/\.[^.]+$/,'')+'.jpg',mime:'image/jpeg',base64:canvas.toDataURL('image/jpeg',.84).split(',')[1]};}finally{URL.revokeObjectURL(url);}
@@ -229,7 +230,9 @@
     }catch(e){$('specs-save-message').textContent=e.message;return;}
     const version=generation;saving=true;$('specs-fields').disabled=true;form.querySelector('[type=submit]').disabled=true;$('specs-cancel').disabled=true;
     try{
-      for(let i=0;i<files.length;i++){if(uploadedImages[i])continue;$('specs-save-message').textContent=`사진 ${i+1}/${files.length} 업로드 중…`;const data=await photo(files[i]);if(version!==generation)return;const result=await api.request('uploadNoteImage',data);if(version!==generation)return;uploadedImages[i]=result.fileId;}
+      {const todo=[...files.keys()].filter(i=>!uploadedImages[i]);let done=files.length-todo.length;const tick=()=>{$('specs-save-message').textContent=`사진 업로드 중… ${done}/${files.length}`;};tick();
+        const worker=async()=>{while(todo.length){const i=todo.shift();const data=await photo(files[i]);if(version!==generation)return;const result=await api.request('uploadNoteImage',data);if(version!==generation)return;uploadedImages[i]=result.fileId;done++;tick();}};
+        await Promise.all([worker(),worker(),worker()]);if(version!==generation)return;}
       payload.images=[...retainedImages,...uploadedImages];
       // 바로 반영: 목록에 먼저 넣고 창을 닫는다. 위치 찾기·시트 저장은 뒤에서. 실패하면 되돌리고 입력한 그대로 창을 다시 연다.
       const before=items,tempId=payload.id||`pending-${crypto.randomUUID()}`,draft={...payload,id:tempId,papers:payload.papers,pending:true,lat:Number(payload.lat),lng:Number(payload.lng)};

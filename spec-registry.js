@@ -23,6 +23,7 @@
     if(thumb){const probe=new Image();probe.referrerPolicy='no-referrer';probe.onload=()=>{image.referrerPolicy='no-referrer';image.src=url;};probe.onerror=()=>setImage(image,`https://drive.google.com/file/d/${thumb}/view`);probe.src=url;return;}
     const id=driveId(url);if(!id){image.src=url;return;}api.image(id,{action:'registryImage'}).then(src=>{if(src)image.src=src;else image.dispatchEvent(new Event('error'));}).catch(()=>image.dispatchEvent(new Event('error')));}
   async function resizePhoto(file){
+    if(window.ZIP_PHOTO)return window.ZIP_PHOTO.prepare(file,{fallbackName:'사진'});
     if(!/^image\//.test(file.type)||file.size>25*1024*1024)throw Error('사진 파일은 장당 25MB까지 올릴 수 있어요.');
     const url=URL.createObjectURL(file);
     try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
