@@ -45,6 +45,8 @@
     }
     return false;
   }
+  // href="#" 링크(로고 등)는 주소에 #을 붙이며 popstate를 일으켜 '뒤로'로 오해된다. 이동은 막고 클릭 동작만 남긴다.
+  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href="#"]')) e.preventDefault(); }, true);
   window.addEventListener('popstate', () => {
     armed = false;
     if (!closeTop()) { while (stack.length && !stack.pop()()) { /* 이미 되돌려진 단계는 건너뛴다 */ } }
