@@ -27,6 +27,8 @@
       if (event.target === dialog) {event.preventDefault();event.stopImmediatePropagation();return;}
       const button = event.target.closest('button');
       if (!button || button.type === 'submit') return;
+      // 사진·주소 줄의 '×'(빼기 버튼)는 창 닫기가 아니다. 그 버튼들은 그대로 동작하게 둔다.
+      if (button.matches('.registry-photo-remove,[data-photo-remove],[data-image-remove],[data-remove-saved],[data-remove-pending],[data-remove-paper],.board-url-row button,figure button') || /빼기|제외/.test(button.getAttribute('aria-label') || '')) return;
       if (button.matches('[data-cancel],#note-editor-close,#specs-cancel,[data-editor-close]') || /^(취소|닫기|×|✕)$/.test(button.textContent.trim())) {
         event.preventDefault();event.stopImmediatePropagation();requestClose();
       }
